@@ -26,7 +26,14 @@ language. Ruffle targets both the desktop and the web using WebAssembly.
 %prep
 %autosetup -n %{name}-nightly-2024-01-19 -a1 -p1
 %cargo_prep -v vendor
-cat >>.cargo/config <<EOF
+# Git crates are vendored beside the crates.io ones. Keep every source
+# replacement in the config file the prep macro writes.
+sed -i 's/replace-with = "local-registry"/replace-with = "vendored-sources"/' .cargo/config.toml
+grep -q '^\[source.vendored-sources\]' .cargo/config.toml || cat >> .cargo/config.toml <<'EOF'
+[source.vendored-sources]
+directory = "vendor"
+EOF
+cat >>.cargo/config.toml <<EOF
 [source."git+https://github.com/gfx-rs/wgpu?branch=v0.18"]
 git = "https://github.com/gfx-rs/wgpu"
 branch = "v0.18"
@@ -62,6 +69,7 @@ git = "https://github.com/ruffle-rs/rust-flash-lso"
 rev = "2f976fb15b30aa4c5cb398710dc5e31a21004e57"
 replace-with = "vendored-sources"
 EOF
+rm -f .cargo/config
 
 
 %build
