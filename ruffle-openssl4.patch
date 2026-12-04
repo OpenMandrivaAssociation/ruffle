@@ -1,0 +1,102 @@
+--- a/vendor/time/src/format_description/parse/mod.rs
++++ b/vendor/time/src/format_description/parse/mod.rs
+@@ -83,7 +83,7 @@
+     let items = format_items
+         .map(|res| res.map(Into::into))
+         .collect::<Result<Box<_>, _>>()?;
+-    Ok(items.into())
++    Ok(crate::format_description::OwnedFormatItem::Compound(items))
+ }
+ 
+ /// A location within a string.
+--- a/vendor/openssl-sys/build/main.rs
++++ b/vendor/openssl-sys/build/main.rs
+@@ -304,7 +304,7 @@
+         let openssl_version = openssl_version.unwrap();
+         println!("cargo:version_number={:x}", openssl_version);
+ 
+-        if openssl_version >= 0x4_00_00_00_0 {
++        if openssl_version >= 0x5_00_00_00_0 {
+             version_error()
+         } else if openssl_version >= 0x3_00_00_00_0 {
+             Version::Openssl3xx
+@@ -334,7 +334,7 @@
+     panic!(
+         "
+ 
+-This crate is only compatible with OpenSSL (version 1.0.1 through 1.1.1, or 3), or LibreSSL 2.5
++This crate is only compatible with OpenSSL (version 1.0.1 through 1.1.1, or 3 through 4), or LibreSSL 2.5
+ through 3.8.1, but a different version of OpenSSL was found. The build is now aborting
+ due to this version mismatch.
+ 
+--- a/vendor/curl-sys/curl/lib/vtls/openssl.c
++++ b/vendor/curl-sys/curl/lib/vtls/openssl.c
+@@ -459,10 +459,14 @@
+     push_certinfo("Version", i);
+ 
+     num = X509_get_serialNumber(x);
+-    if(num->type == V_ASN1_NEG_INTEGER)
++    if(ASN1_STRING_type(num) == V_ASN1_NEG_INTEGER)
+       BIO_puts(mem, "-");
+-    for(j = 0; j < num->length; j++)
+-      BIO_printf(mem, "%02x", num->data[j]);
++    {
++      const unsigned char *numdata = ASN1_STRING_get0_data(num);
++      int numlen = ASN1_STRING_length(num);
++      for(j = 0; j < numlen; j++)
++        BIO_printf(mem, "%02x", numdata[j]);
++    }
+     push_certinfo("Serial Number", i);
+ 
+ #if defined(HAVE_X509_GET0_SIGNATURE) && defined(HAVE_X509_GET0_EXTENSIONS)
+@@ -642,8 +646,10 @@
+     }
+ 
+     if(psig) {
+-      for(j = 0; j < psig->length; j++)
+-        BIO_printf(mem, "%02x:", psig->data[j]);
++      const unsigned char *sigdata = ASN1_STRING_get0_data(psig);
++      int siglen = ASN1_STRING_length(psig);
++      for(j = 0; j < siglen; j++)
++        BIO_printf(mem, "%02x:", sigdata[j]);
+       push_certinfo("Signature", i);
+     }
+ 
+@@ -1667,7 +1673,7 @@
+ }
+ 
+ /* returns non-zero on failure */
+-static int x509_name_oneline(X509_NAME *a, char *buf, size_t size)
++static int x509_name_oneline(const X509_NAME *a, char *buf, size_t size)
+ {
+   BIO *bio_out = BIO_new(BIO_s_mem());
+   BUF_MEM *biomem;
+@@ -2252,7 +2258,7 @@
+     int peerlen = 0;
+ 
+     /* The following is done because of a bug in 0.9.6b */
+-    X509_NAME *name = X509_get_subject_name(server_cert);
++    const X509_NAME *name = X509_get_subject_name(server_cert);
+     if(name) {
+       int j;
+       while((j = X509_NAME_get_index_by_NID(name, NID_commonName, i)) >= 0)
+@@ -2264,7 +2270,7 @@
+        UTF8, etc. */
+ 
+     if(i >= 0) {
+-      ASN1_STRING *tmp =
++      const ASN1_STRING *tmp =
+         X509_NAME_ENTRY_get_data(X509_NAME_get_entry(name, i));
+ 
+       /* In OpenSSL 0.9.7d and earlier, ASN1_STRING_to_UTF8 fails if the input
+--- a/vendor/wl-clipboard-rs/src/copy.rs
++++ b/vendor/wl-clipboard-rs/src/copy.rs
+@@ -588,7 +588,7 @@
+         }
+ 
+         // Return the error, if any.
+-        let result: Result<_, _> = results.into_iter().collect();
++        let result: Result<(), _> = results.into_iter().collect();
+         result?;
+ 
+         // Check if an error occurred during data transfer.

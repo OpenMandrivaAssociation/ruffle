@@ -6,6 +6,10 @@ License:        Apache-2.0 OR MIT
 URL:            https://ruffle.rs/
 Source0:         https://github.com/ruffle-rs/ruffle/archive/refs/tags/ruffle-nightly-2024-01-19.tar.gz
 Source1:        vendor.tar.xz
+# Rust 1.100 cannot infer the time crate's owned format items.
+# The same compiler rejects an unconstrained Result in wl-clipboard-rs.
+# openssl-sys 0.9.98 rejects OpenSSL 4, and curl 8.5 reads OpenSSL 3 struct fields.
+Patch0:         ruffle-openssl4.patch
 #Source2:        cargo_config
 
 BuildRequires:  cargo
@@ -25,6 +29,22 @@ language. Ruffle targets both the desktop and the web using WebAssembly.
 
 %prep
 %autosetup -n %{name}-nightly-2024-01-19 -a1 -p1
+# Cargo rejects a vendored file whose checksum no longer matches.
+python - << 'PY'
+import hashlib, json
+from pathlib import Path
+pairs = {
+    "vendor/time/.cargo-checksum.json": "src/format_description/parse/mod.rs",
+    "vendor/openssl-sys/.cargo-checksum.json": "build/main.rs",
+    "vendor/curl-sys/.cargo-checksum.json": "curl/lib/vtls/openssl.c",
+    "vendor/wl-clipboard-rs/.cargo-checksum.json": "src/copy.rs",
+}
+for checksum, rel in pairs.items():
+    p = Path(checksum)
+    data = json.loads(p.read_text())
+    data["files"][rel] = hashlib.sha256((p.parent / rel).read_bytes()).hexdigest()
+    p.write_text(json.dumps(data, separators=(",", ":")) + "\n")
+PY
 %cargo_prep -v vendor
 # Git crates are vendored beside the crates.io ones. Keep every source
 # replacement in the config file the prep macro writes.
